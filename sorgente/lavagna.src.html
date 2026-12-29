@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="it" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
+<title>Monitor di sala</title>
+<style>
+@font-face{font-family:"Barlow";font-weight:500;src:url(data:font/woff2;base64,@@BARLOW500@@) format("woff2");font-display:block}
+@font-face{font-family:"Barlow";font-weight:700;src:url(data:font/woff2;base64,@@BARLOW700@@) format("woff2");font-display:block}
+
+/* Ogni schermata ha una tinta: --testa per la fascia in alto, --a e --b per i due campi.
+   --a e --b hanno la stessa luminosità: nessuna colonna deve spiccare sull'altra. */
+:root,[data-tinta]{--testo:#fff;--testa:oklch(.27 .06 250);--a:oklch(.41 .1 250);--b:oklch(.41 .075 212);--tenue:oklch(.87 .045 235)}
+[data-tinta=verde]{--testa:oklch(.26 .045 165);--a:oklch(.4 .075 165);--b:oklch(.4 .07 130);--tenue:oklch(.88 .05 150)}
+[data-tinta=arancio]{--testa:oklch(.29 .07 38);--a:oklch(.45 .12 40);--b:oklch(.45 .09 68);--tenue:oklch(.9 .045 60)}
+[data-tinta=rosa]{--testa:oklch(.27 .07 5);--a:oklch(.41 .12 8);--b:oklch(.41 .1 340);--tenue:oklch(.89 .045 0)}
+[data-tinta=giallo]{--testa:oklch(.28 .045 85);--a:oklch(.44 .085 85);--b:oklch(.44 .08 112);--tenue:oklch(.91 .05 95)}
+[data-tinta=bianco]{--testa:oklch(.27 .025 235);--a:oklch(.96 .006 220);--b:oklch(.91 .012 220);--testo:oklch(.22 .025 235);--tenue:oklch(.43 .03 235)}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{--lato:max(20px,5vmin);background:oklch(.27 .025 235);color:#fff;font:500 max(16px,1.9vmin)/1.35 "Barlow",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+
+/* ---------- la schermata ---------- */
+#lastra{position:relative;flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--a)}
+#testata{flex:none;height:max(54px,12vmin);display:flex;align-items:center;gap:1em;padding:0 var(--lato);background:var(--testa);color:#fff;font-size:max(24px,6vmin);line-height:1.2}
+h1{flex:1 1 0;min-width:0;margin:0;font-size:1em;font-weight:700;white-space:nowrap}
+#adesso{flex:none;display:flex;gap:.7em;font-size:.68em;font-variant-numeric:tabular-nums}
+#giorno{color:color-mix(in oklch,#fff 80%,var(--testa))}
+#ora{font-weight:700}
+
+#campi{flex:1 1 0;min-height:0;overflow:hidden;display:grid;grid-auto-rows:minmax(max-content,1fr);line-height:1.18}
+#campi.due{grid-template-columns:repeat(2,minmax(0,1fr))}
+.colonna{isolation:isolate;display:grid;align-content:start;align-items:baseline;column-gap:.5em;min-width:0;
+  grid-template-columns:minmax(0,1fr) auto;padding:max(12px,2.6vmin) var(--lato) max(12px,2.6vmin);background:var(--a);color:var(--testo)}
+.colonna+.colonna{background:var(--b)}
+.colonna.con-data{grid-template-columns:auto minmax(0,1fr) auto}
+/* Senza importi il secondo campo segue il testo, così l'occhio non attraversa tutto lo schermo */
+.colonna.libera{grid-template-columns:minmax(0,auto) 1fr;column-gap:1.1em}
+.colonna.libera.con-data{grid-template-columns:auto minmax(0,auto) 1fr}
+
+.nome{grid-column:1/-1;margin:0 0 .12em;font-size:1.12em;font-weight:700;min-height:1.18em}
+.riga{position:relative;display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:baseline;padding:.2em 0 .22em}
+.nome~.riga,.riga+.riga{border-top:max(1px,.14vmin) solid color-mix(in srgb,var(--testo) 24%,transparent)}
+.data{font-size:.64em;color:var(--tenue);white-space:nowrap;font-variant-numeric:tabular-nums}
+.testo{min-width:0;text-wrap:balance}
+.unariga .testo,.unariga .valore{white-space:nowrap}
+/* Gli importi hanno lo stesso peso e la stessa misura del testo: nessuna cifra in evidenza */
+.valore{min-width:0;font-variant-numeric:tabular-nums}
+.importi .valore{white-space:nowrap;text-align:right}
+.libera .valore{font-weight:700}
+.sola .valore{display:none}
+.sola .testo{grid-column:1/-1}
+.con-data .sola .testo{grid-column:2/-1}
+
+#vuota{position:absolute;inset:0;display:none;place-content:center;text-align:center;font-size:max(18px,3.4vmin);line-height:1.4;background:var(--testa);color:#fff;padding:8vmin}
+.niente #vuota{display:grid}
+#avviso{position:absolute;left:var(--lato);right:var(--lato);bottom:2.4vmin;font-size:max(14px,2.1vmin);color:var(--tenue);display:none}
+.esempio:not(.scrive) #avviso{display:block}
+#scrivi{position:absolute;right:var(--lato);bottom:2.4vmin;opacity:0;pointer-events:none;transition:opacity .15s}
+.mossa:not(.scrive) #scrivi,#scrivi:focus-visible{opacity:1;pointer-events:auto}
+body:not(.mossa):not(.scrive){cursor:none}
+
+/* Passaggio da una schermata all'altra */
+::view-transition-group(root){animation-duration:.6s}
+
+/* Monitor verticale e telefono: i due campi vanno uno sopra l'altro, a tutta larghezza */
+@media (max-aspect-ratio:1/1){#campi.due{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){#giorno{display:none}}
+
+/* ---------- aiuti mentre si scrive ---------- */
+.scrive .colonna{padding-right:max(var(--lato),70px)}
+.scrive #campi{overflow:hidden auto;scrollbar-width:none}
+.scrive [contenteditable]{cursor:text;outline:none}
+.scrive .riga:focus-within::before{content:"";position:absolute;z-index:-1;inset:0 calc(-1*max(var(--lato),70px)) 0 calc(-1*var(--lato));background:color-mix(in srgb,var(--testo) 13%,transparent)}
+.scrive h1:focus,.scrive .nome:focus,.scrive .testo:focus,.scrive .valore:focus{box-shadow:0 max(2px,.05em) 0 currentColor}
+.scrive .libera .valore{min-width:3ch}
+.scrive .testo:empty::before{content:"Scrivi qui";opacity:.6}
+.scrive .valore:empty::before{content:attr(data-vuoto);opacity:.6;font-weight:500}
+.togli{display:none;position:absolute;right:-58px;top:50%;translate:0 -50%;width:46px;height:46px;font-size:56px;line-height:42px;padding:0;border:0;border-radius:4px;background:none;cursor:pointer}
+.togli:hover{background:color-mix(in srgb,var(--testo) 20%,transparent)}
+.scrive .togli{display:block}
+
+/* ---------- comandi: esistono solo mentre si scrive ---------- */
+#comandi{--inchiostro:oklch(.24 .025 235);--accento:oklch(.47 .13 250);display:none;flex:none;max-height:58vh;overflow:auto;background:oklch(.95 .007 230);color:var(--inchiostro);padding:max(10px,1.3vmin) var(--lato) max(12px,1.5vmin)}
+.scrive #comandi{display:block}
+.fila{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.fila+.fila{margin-top:10px}
+.spazio{flex:1 1 0}
+.tasto{min-height:44px;padding:.3em .9em;border:0;border-radius:4px;background:oklch(.88 .014 230);color:oklch(.24 .025 235);cursor:pointer}
+.tasto:hover{background:oklch(.83 .018 230)}
+.tasto.pieno{background:var(--accento);color:#fff;font-weight:700}
+.tasto.pieno:hover{background:oklch(.41 .13 250)}
+.tasto.nudo{background:none;text-decoration:underline;text-underline-offset:.2em;padding-inline:.5em}
+.tasto.nudo:hover{background:oklch(.88 .014 230)}
+.tasto[aria-expanded=true]{background:var(--inchiostro);color:#fff}
+#scrivi{background:#fff}
+:focus-visible{outline:3px solid oklch(.55 .19 255);outline-offset:2px}
+#lastra :focus-visible{outline-color:#fff}
+
+#schede{display:flex;flex-wrap:wrap;gap:4px}
+#schede button{min-height:44px;display:flex;align-items:center;gap:.5em;padding:.3em .85em .3em .6em;border:0;border-radius:4px;background:none;color:inherit;cursor:pointer}
+#schede button:hover{background:oklch(.88 .014 230)}
+#schede button[aria-current=true]{background:var(--inchiostro);color:#fff;font-weight:700}
+#schede small{font-size:.85em;font-weight:500;opacity:.8}
+.campione{width:22px;height:22px;flex:none;border-radius:3px;background:linear-gradient(90deg,var(--a) 50%,var(--b) 50%);box-shadow:0 0 0 1px oklch(.7 .02 230)}
+
+#opzioni{margin-top:12px;padding-top:12px;border-top:1px solid oklch(.82 .015 230)}
+#opzioni .fila{gap:8px 1.4em}
+#tinte{display:flex;align-items:center;gap:6px}
+.tinta{width:44px;height:44px;padding:0;border:0;border-radius:4px;background:none;display:grid;place-items:center;cursor:pointer}
+.tinta .campione{width:32px;height:32px}
+.tinta[aria-pressed=true] .campione{box-shadow:0 0 0 2px oklch(.95 .007 230),0 0 0 5px var(--accento)}
+label.voce{display:inline-flex;align-items:center;gap:.45em;min-height:44px}
+label.voce input{width:22px;height:22px;accent-color:var(--accento);margin:0}
+label.voce select{min-height:40px;border:1px solid oklch(.62 .02 230);border-radius:4px;background:#fff;padding:.15em .4em}
+#nota{line-height:1.4;max-width:130ch;margin-top:10px}
+#nota:empty{display:none}
+#messaggio{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:oklch(.24 .025 235);color:#fff;padding:.5em 1em;border-radius:4px;display:none;gap:1em;align-items:center;max-width:92vw;z-index:5}
+#messaggio.mostra{display:flex}
+#messaggio button{background:none;border:0;text-decoration:underline;cursor:pointer;min-height:44px;font-weight:700}
+@media (prefers-reduced-motion:reduce){#scrivi{transition:none}}
+</style>
+</head>
+<body>
+
+<main id="lastra">
+  <header id="testata">
+    <h1 id="titolo"></h1>
+    <div id="adesso"><span id="giorno"></span><span id="ora"></span></div>
+  </header>
+  <div id="campi"></div>
+  <div id="vuota"></div>
+  <div id="avviso"></div>
+  <button id="scrivi" class="tasto" type="button">Scrivi</button>
+</main>
+
+<section id="comandi" aria-label="Comandi per scrivere">
+  <div class="fila">
+    <button class="tasto" id="nuova-riga" type="button">Nuova riga</button>
+    <button class="tasto" id="nuova-riga-2" type="button" hidden></button>
+    <button class="tasto" id="sposta" type="button" hidden>Sposta nell’altra colonna</button>
+    <button class="tasto" id="pulisci" type="button">Svuota</button>
+    <span class="spazio"></span>
+    <button class="tasto" id="apri-opzioni" type="button" aria-expanded="false" aria-controls="opzioni">Opzioni</button>
+    <button class="tasto pieno" id="fine" type="button">Fine</button>
+  </div>
+  <div class="fila">
+    <div id="schede" role="group" aria-label="Schermate"></div>
+    <button class="tasto nudo" id="nuova-lavagna" type="button">Aggiungi schermata</button>
+  </div>
+  <div id="opzioni" hidden>
+    <div class="fila">
+      <div id="tinte" role="group" aria-label="Colore della schermata"></div>
+      <label class="voce"><input type="checkbox" id="o-due"> Due colonne</label>
+      <label class="voce"><input type="checkbox" id="o-data"> Data su ogni riga</label>
+      <label class="voce"><input type="checkbox" id="o-euro"> Importi in euro</label>
+    </div>
+    <div class="fila">
+      <label class="voce"><input type="checkbox" id="o-attiva"> Mostra a rotazione</label>
+      <label class="voce">per <select id="o-secondi"><option value="8">8 secondi</option><option value="12">12 secondi</option><option value="20">20 secondi</option><option value="30">30 secondi</option><option value="60">1 minuto</option></select></label>
+      <label class="voce">Togli le righe <select id="o-scadenza"><option value="0">solo a mano</option><option value="1">dopo 1 giorno</option><option value="3">dopo 3 giorni</option><option value="7">dopo 7 giorni</option></select></label>
+    </div>
+    <div class="fila">
+      <button class="tasto" id="intero" type="button">Schermo intero</button>
+      <button class="tasto" id="salva-copia" type="button">Salva una copia</button>
+      <button class="tasto" id="apri-copia" type="button">Apri una copia</button>
+      <button class="tasto nudo" id="elimina" type="button">Elimina questa schermata</button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </div>
+  </div>
+  <div id="nota" role="status"></div>
+</section>
+<div id="messaggio" role="status"><span></span><button type="button">Annulla</button></div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const CHIAVE = 'lavagna.v1';
+/* Con due monitor la pagina si apre due volte, nello stesso profilo di Edge:
+   #schermo  sul monitor pubblico: mostra soltanto, ignora tastiera e mouse e non salva niente;
+   #scrivi   sul monitor di chi scrive: quello che si batte arriva sull'altro solo alla fine.
+   Senza niente in fondo all'indirizzo fa tutto una finestra sola. */
+const SCHERMO = location.hash === '#schermo', SCRIVI = location.hash === '#scrivi';
+const PUBBLICA = 'lavagna.pubblica', FINESTRA = 'lavagna.finestra';
+/* avvia-monitor.ps1 cerca la finestra con questo titolo */
+if (SCHERMO) document.title = 'Monitor di sala (pubblico)';
+if (SCRIVI) document.title = 'Scrivi sul monitor';
+const TINTE = {azzurro: 'Mare', verde: 'Pineta', arancio: 'Cotto', rosa: 'Vino', giallo: 'Ocra', bianco: 'Chiaro'};
+const GIORNO = 864e5;
+const NOMI = ['Novo', 'Inspired'];
+const id = () => Math.random().toString(36).slice(2, 10);
+const copia = o => JSON.parse(JSON.stringify(o));
+
+/* Contenuti di partenza. Le righe con esempio:true spariscono appena si scrive.
+   stile 'stampa' indica un avviso ufficiale: premere un tasto non ci aggiunge righe. */
+function partenza() {
+  const ora = Date.now();
+  const r = (testo, valore, esempio, giorni = 0, col = 0) => ({id: id(), testo, valore, esempio, col, creato: ora - giorni * GIORNO});
+  return {versione: 1, lavagne: [
+    {id: id(), titolo: 'Vincite in sala', tinta: 'azzurro', stile: 'mano', due: true, colonne: [...NOMI], data: true, euro: true, attiva: true, secondi: 12, scadenza: 7, righe: [
+      r('Prima riga di esempio', '320 €', true),
+      r('Seconda riga di esempio', '150 €', true, 1),
+      r('Terza riga di esempio', '1.250 €', true, 2, 1)]},
+    {id: id(), titolo: 'Avvisi', tinta: 'arancio', stile: 'mano', data: false, euro: false, attiva: true, secondi: 12, scadenza: 0, righe: [
+      r('Esempio: sabato la sala chiude prima', '', true),
+      r('Esempio: il bar è aperto', '', true)]},
+    {id: id(), titolo: 'Orari', tinta: 'verde', stile: 'mano', data: false, euro: false, attiva: true, secondi: 8, scadenza: 0, righe: [
+      r('Da lunedì a venerdì', 'dalle – alle', true),
+      r('Sabato', 'dalle – alle', true),
+      r('Domenica', 'dalle – alle', true)]},
+    {id: id(), titolo: 'Gioco responsabile', tinta: 'bianco', stile: 'stampa', data: false, euro: false, attiva: true, secondi: 12, scadenza: 0, righe: [
+      r('Il gioco è vietato ai minori di 18 anni', '', false),
+      r('Può causare dipendenza patologica', '', false),
+      r('Telefono verde nazionale', '800 558 822', false),
+      r('La chiamata è anonima e gratuita', '', false)]}
+  ]};
+}
+
+let stato, memoria = true, corrente = 0, scrive = false, fuoco = null, timer, riposo, annulla = null;
+
+function valido(s) { return s && Array.isArray(s.lavagne) && s.lavagne.length && s.lavagne.every(l => Array.isArray(l.righe)); }
+function carica() {
+  try { const s = JSON.parse(localStorage.getItem(CHIAVE)); return valido(s) ? s : null; }
+  catch (e) { memoria = false; return null; }
+}
+function salva() {
+  if (SCHERMO) return;
+  try { localStorage.setItem(CHIAVE, JSON.stringify(stato)); memoria = true; }
+  catch (e) { memoria = false; }
+}
+const lav = () => stato.lavagne[corrente];
+const scritta = r => (r.testo || '').trim() || (r.valore || '').trim();
+/* Due colonne: l.due le accende, l.colonne ha i titoli, r.col dice in quale sta la riga (0 o 1).
+   I testi salvati prima non hanno questi campi: restano a una colonna finché non si accende l'opzione. */
+const nomi = l => Array.isArray(l.colonne) && l.colonne.length === 2 ? l.colonne : NOMI;
+const colonna = r => lav().due && r.col === 1 ? 1 : 0;
+const sue = c => lav().righe.filter(r => colonna(r) === c);
+/* Chi ha testi salvati con la vecchia grafica non ha l.tinta: vale il colore del pennarello del titolo */
+const tinta = l => TINTE[l.tinta] ? l.tinta : l.stile === 'stampa' ? 'bianco' : TINTE[l.colore] ? l.colore : 'azzurro';
+
+function scadute() {
+  let tolte = false;
+  for (const l of stato.lavagne) if (l.scadenza) {
+    const n = l.righe.length;
+    l.righe = l.righe.filter(r => r.esempio || Date.now() - r.creato < l.scadenza * GIORNO);
+    tolte = tolte || n !== l.righe.length;
+  }
+  if (tolte) salva();
+}
+
+/* 320 diventa 320 €, 1250,5 diventa 1.250,50 €. Tutto il resto resta com'è. */
+function euro(t) {
+  const p = t.replace(/[€\s\u00a0]/g, '');
+  if (!/^(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/.test(p)) return t.trim();
+  const n = Number(p.replace(/\./g, '').replace(',', '.'));
+  const d = p.includes(',') ? 2 : 0;
+  return n.toLocaleString('it-IT', {minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always'}) + ' €';
+}
+
+/* ---------- disegno ---------- */
+function crea(tag, classe, testo) {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (testo != null) e.textContent = testo;
+  return e;
+}
+function scrivibile(e, nome) {
+  e.contentEditable = 'plaintext-only'; e.setAttribute('role', 'textbox'); e.setAttribute('aria-label', nome); e.spellcheck = false;
+}
+function riga(r) {
+  const l = lav();
+  const d = crea('div', 'riga' + (!scrive && !(r.valore || '').trim() ? ' sola' : ''));
+  d.dataset.id = r.id;
+  if (l.data) d.append(crea('span', 'data', new Date(r.creato).toLocaleDateString('it-IT', {day: 'numeric', month: 'short'})));
+  const a = crea('span', 'testo', r.testo), b = crea('span', 'valore', r.valore);
+  b.dataset.vuoto = l.euro ? 'importo' : '';
+  d.append(a, b);
+  if (scrive) {
+    scrivibile(a, 'Testo'); scrivibile(b, l.euro ? 'Importo' : 'A destra');
+    const x = crea('button', 'togli', '×');
+    x.type = 'button'; x.setAttribute('aria-label', 'Togli la riga'); x.tabIndex = -1;
+    x.onclick = () => togliRiga(r.id);
+    d.append(x);
+  }
+  return d;
+}
+function disegna() {
+  const l = lav(), t = $('#titolo'), campi = $('#campi');
+  $('#lastra').dataset.tinta = tinta(l);
+  t.textContent = l.titolo;
+  if (scrive) scrivibile(t, 'Titolo della schermata');
+  else { t.removeAttribute('contenteditable'); t.removeAttribute('role'); }
+  campi.className = l.due ? 'due' : '';
+  campi.replaceChildren(...(l.due ? [0, 1] : [0]).map(c => {
+    const k = crea('div', 'colonna ' + (l.euro ? 'importi' : 'libera') + (l.data ? ' con-data' : ''));
+    if (l.due) {
+      const h = crea('h2', 'nome', nomi(l)[c]);
+      h.dataset.col = c;
+      if (scrive) scrivibile(h, 'Titolo della colonna');
+      k.append(h);
+    }
+    k.append(...sue(c).filter(r => scrive || scritta(r)).map(riga));
+    return k;
+  }));
+  campi.scrollTop = 0;
+  document.body.classList.toggle('esempio', l.righe.some(r => r.esempio));
+  document.body.classList.toggle('scrive', scrive);
+  if (scrive) strumenti();
+  adatta();
+}
+
+/* Trova il carattere più grande con cui tutte le righe entrano nello schermo */
+function adatta() {
+  const campi = $('#campi'), l = lav(), t = $('#titolo');
+  /* Il titolo ha sempre la stessa misura: si stringe solo se è troppo lungo */
+  t.style.fontSize = '';
+  if (t.scrollWidth > t.clientWidth) t.style.fontSize = Math.max(.4, t.clientWidth / t.scrollWidth * .98) + 'em';
+  const colonne = [...campi.children], s = getComputedStyle(colonne[0]);
+  const H = campi.clientHeight, W = colonne[0].clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+  if (H <= 0 || W <= 0) return;
+  const celle = [...campi.querySelectorAll('.testo,.valore,.nome')], importi = l.euro ? [...campi.querySelectorAll('.valore')] : [];
+  const entra = px => {
+    campi.style.fontSize = px + 'px';
+    if (campi.scrollHeight > H + 1) return false;
+    if (importi.some(v => v.offsetWidth > W * .55)) return false;
+    return celle.every(c => c.scrollWidth <= c.clientWidth + 2);
+  };
+  const lato = Math.min(H, W), minimo = Math.max(13, lato * .048), massimo = Math.max(minimo + 1, Math.min(H * .115, W * .09));
+  const cerca = () => { let a = minimo, b = massimo; if (!entra(a)) return 0; for (let i = 0; i < 9; i++) { const m = (a + b) / 2; entra(m) ? a = m : b = m; } return a; };
+  /* Righe intere finché restano grandi, altrimenti si va a capo */
+  campi.classList.add('unariga');
+  const intere = cerca();
+  let px = intere, ok = intere > 0;
+  if (intere < lato * .056) {
+    campi.classList.remove('unariga');
+    const aCapo = cerca();
+    ok = ok || aCapo > 0;
+    if (aCapo >= intere) px = aCapo || minimo; else campi.classList.add('unariga');
+  }
+  campi.style.fontSize = px + 'px';
+  const fondo = campi.getBoundingClientRect().bottom - campi.scrollTop;
+  adatta.fuori = ok ? 0 : [...campi.querySelectorAll('.riga')].filter(r => r.getBoundingClientRect().bottom > fondo + 4).length;
+  if (scrive) nota();
+}
+
+function nota() {
+  const l = lav();
+  const parti = [];
+  if (!memoria) parti.push('Questo browser non conserva i testi: prima di chiudere usa «Salva una copia», nelle opzioni.');
+  if (adatta.fuori) parti.push(`Righe fuori dallo schermo: ${adatta.fuori}. Togline qualcuna, da lontano non si leggono.`);
+  else if (l.euro) parti.push('Vincite: tienile dentro il locale, non rivolte verso la strada, e senza inviti a giocare.');
+  if (SCRIVI) parti.unshift('Sul monitor non cambia niente finché non premi «Metti sul monitor».');
+  if (l.due) parti.push('Su una riga vuota, le frecce destra e sinistra cambiano colonna.');
+  $('#nota').textContent = parti.join(' ');
+}
+
+function orologio() {
+  clearTimeout(orologio.t);
+  const d = new Date();
+  $('#giorno').textContent = d.toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long'});
+  $('#ora').textContent = d.toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'});
+  orologio.t = setTimeout(orologio, 60050 - d % 60000);
+}
+
+/* ---------- rotazione ---------- */
+const accese = () => stato.lavagne.map((l, i) => [l, i]).filter(([l]) => l.attiva && l.righe.some(scritta)).map(([, i]) => i);
+function mostra(i, dissolvi) {
+  clearTimeout(timer);
+  const on = accese();
+  document.body.classList.toggle('niente', !scrive && !on.length);
+  $('#vuota').textContent = on.length ? '' : 'Non c’è niente da mostrare. ' + (SCHERMO ? '' : tocco ? 'Tocca lo schermo, poi «Scrivi».' : 'Premi un tasto per scrivere.');
+  if (!scrive && on.length && !on.includes(i)) i = on.find(x => x > i) ?? on[0];
+  const fai = () => {
+    if (dissolvi && scrive) return; /* ha cominciato a scrivere proprio durante il passaggio */
+    corrente = i; disegna(); if (!scrive) prossima();
+  };
+  if (dissolvi && document.startViewTransition && !matchMedia('(prefers-reduced-motion:reduce)').matches) document.startViewTransition(fai).ready.catch(() => {});
+  else fai();
+}
+function prossima() {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    if (scrive) return;
+    scadute();
+    const on = accese();
+    if (on.length < 2 && on[0] === corrente) { disegna(); return prossima(); }
+    mostra(on.find(x => x > corrente) ?? on[0] ?? corrente, true);
+  }, lav().secondi * 1000);
+}
+
+/* ---------- scrittura ---------- */
+function inizia() {
+  if (scrive) return;
+  clearTimeout(timer);
+  scrive = true;
+  document.body.classList.remove('niente');
+  const l = lav();
+  l.righe = l.righe.filter(r => !r.esempio);
+  if (l.stile !== 'stampa') aggiungi(); else disegna();
+  veglia();
+}
+function aggiungi(dopo, c = 0) {
+  const l = lav();
+  const r = {id: id(), testo: '', valore: '', col: c, creato: Date.now()};
+  const vuota = l.righe.find(x => !scritta(x) && !x.esempio);
+  if (vuota) { if (l.due) vuota.col = c; disegna(); return vai(vuota.id); }
+  if (l.data) l.righe.unshift(r);
+  else { const k = l.righe.findIndex(x => x.id === dopo && colonna(x) === c); k < 0 ? l.righe.push(r) : l.righe.splice(k + 1, 0, r); }
+  disegna(); vai(r.id);
+}
+function vai(rid, campo = '.testo') {
+  const e = document.querySelector(`.riga[data-id="${rid}"] ${campo}`);
+  if (!e) return;
+  e.focus();
+  const s = getSelection(); s.selectAllChildren(e); s.collapseToEnd();
+}
+function togliRiga(rid) {
+  const l = lav(), r = l.righe.find(x => x.id === rid);
+  if (!r) return;
+  const c = colonna(r), k = sue(c).indexOf(r);
+  l.righe.splice(l.righe.indexOf(r), 1); salva(); disegna();
+  const resto = sue(c), v = resto[Math.min(k, resto.length - 1)] || l.righe[0];
+  if (v) vai(v.id);
+}
+function sposta(r, c) { r.col = c; salva(); disegna(); vai(r.id); }
+function finisci() {
+  if (!scrive) return;
+  for (const l of stato.lavagne) l.righe = l.righe.filter(scritta);
+  scrive = false; fuoco = null; clearTimeout(riposo);
+  if (document.activeElement) document.activeElement.blur();
+  apriOpzioni(false);
+  salva();
+  try { localStorage.setItem(PUBBLICA, corrente + ':' + id()); } catch (e) {}
+  mostra(corrente);
+  if (SCRIVI) { avvisa('Il monitor è aggiornato. Puoi chiudere questa finestra.'); window.close(); }
+}
+/* Se nessuno tocca niente per due minuti i comandi si chiudono da soli. Non nella finestra #scrivi:
+   lì finire vuol dire pubblicare, e deve deciderlo chi scrive. */
+function veglia() { clearTimeout(riposo); if (scrive && !SCRIVI) riposo = setTimeout(finisci, 120000); }
+
+function apriOpzioni(si) { $('#opzioni').hidden = !si; $('#apri-opzioni').setAttribute('aria-expanded', String(si)); }
+function tastiRiga() {
+  const l = lav(), [a, b] = nomi(l).map((n, i) => n.trim() || `colonna ${i + 1}`);
+  $('#nuova-riga').textContent = l.due ? `Nuova riga in ${a}` : 'Nuova riga';
+  $('#nuova-riga-2').textContent = `Nuova riga in ${b}`;
+  $('#nuova-riga-2').hidden = $('#sposta').hidden = !l.due;
+}
+function campione(t) { const c = crea('span', 'campione'); c.dataset.tinta = t; return c; }
+function strumenti() {
+  const l = lav();
+  tastiRiga();
+  $('#tinte').replaceChildren(...Object.entries(TINTE).map(([k, nome]) => {
+    const b = crea('button', 'tinta');
+    b.type = 'button'; b.title = nome; b.setAttribute('aria-label', nome);
+    b.setAttribute('aria-pressed', String(k === tinta(l)));
+    b.append(campione(k));
+    b.onclick = () => { l.tinta = k; salva(); $('#lastra').dataset.tinta = k; strumenti(); $(`.tinta[title=${nome}]`).focus(); };
+    return b;
+  }));
+  $('#schede').replaceChildren(...stato.lavagne.map((x, i) => {
+    const b = crea('button');
+    b.type = 'button';
+    b.append(campione(tinta(x)), crea('span', '', x.titolo.trim() || 'Senza titolo'));
+    if (!x.attiva) b.append(crea('small', '', '(spenta)'));
+    b.setAttribute('aria-current', String(i === corrente));
+    b.onclick = () => { corrente = i; fuoco = null; disegna(); };
+    return b;
+  }));
+  $('#o-attiva').checked = l.attiva; $('#o-secondi').value = l.secondi; $('#o-scadenza').value = l.scadenza;
+  $('#o-due').checked = !!l.due; $('#o-data').checked = l.data; $('#o-euro').checked = l.euro;
+  $('#elimina').hidden = stato.lavagne.length < 2;
+}
+
+function avvisa(testo, prima) {
+  annulla = prima; $('#messaggio span').textContent = testo;
+  $('#messaggio').classList.add('mostra'); clearTimeout(avvisa.t);
+  $('#messaggio button').hidden = !prima;
+  avvisa.t = setTimeout(() => $('#messaggio').classList.remove('mostra'), 8000);
+}
+
+/* ---------- eventi ---------- */
+const tocco = matchMedia('(hover:none) and (pointer:coarse)').matches;
+$('#avviso').textContent = SCHERMO ? 'Righe di esempio.' : tocco ? 'Righe di esempio. Tocca lo schermo, poi «Scrivi».' : 'Righe di esempio. Premi un tasto per cancellarle e scrivere le tue.';
+$('#campi').addEventListener('input', e => {
+  const l = lav(), scritto = e.target.textContent.replace(/\n/g, ' ');
+  if (e.target.classList.contains('nome')) {
+    l.colonne = [...nomi(l)]; l.colonne[e.target.dataset.col] = scritto;
+    salva(); adatta(); return tastiRiga();
+  }
+  const d = e.target.closest('.riga'), r = d && l.righe.find(x => x.id === d.dataset.id);
+  if (!r) return;
+  if (r.esempio) { delete r.esempio; r.creato = Date.now(); }
+  r[e.target.classList.contains('valore') ? 'valore' : 'testo'] = scritto;
+  if (!e.target.textContent) e.target.replaceChildren();
+  salva(); adatta();
+});
+$('#campi').addEventListener('focusin', e => { const d = e.target.closest('.riga'); if (scrive) fuoco = d ? d.dataset.id : null; });
+$('#campi').addEventListener('focusout', e => {
+  if (!e.target.classList.contains('valore') || !lav().euro) return;
+  const r = lav().righe.find(x => x.id === e.target.closest('.riga').dataset.id);
+  if (r && r.valore) { r.valore = euro(r.valore); e.target.textContent = r.valore; salva(); }
+});
+$('#titolo').addEventListener('input', () => {
+  lav().titolo = $('#titolo').textContent.replace(/\n/g, ' '); salva(); adatta();
+  const b = $('#schede [aria-current=true] span:nth-child(2)'); if (b) b.textContent = lav().titolo.trim() || 'Senza titolo';
+});
+$('#titolo').addEventListener('focus', () => { fuoco = null; });
+
+addEventListener('keydown', e => {
+  if (SCHERMO) { if (e.key !== 'F11' && !e.altKey) e.preventDefault(); return; }
+  veglia();
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (!scrive) {
+    if (e.target.closest && e.target.closest('button') && (e.key === 'Enter' || e.key === ' ')) return;
+    if (['PageDown', 'ArrowRight', 'PageUp', 'ArrowLeft'].includes(e.key)) {
+      const on = accese(); if (!on.length) return;
+      const avanti = e.key === 'PageDown' || e.key === 'ArrowRight';
+      const k = on.indexOf(corrente); mostra(on[(k + (avanti ? 1 : -1) + on.length) % on.length]); e.preventDefault(); return;
+    }
+    if (e.key === 'Enter') { e.preventDefault(); inizia(); return; }
+    if (e.key.length === 1) { if (e.key === ' ') e.preventDefault(); inizia(); if (lav().stile === 'stampa') e.preventDefault(); }
+    return;
+  }
+  if (e.key === 'Escape') { e.preventDefault(); return finisci(); }
+  if (e.target.id === 'titolo') { if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); const p = sue(0)[0]; p ? vai(p.id) : aggiungi(); } return; }
+  if (e.target.classList && e.target.classList.contains('nome')) {
+    const c = +e.target.dataset.col, p = sue(c)[0];
+    if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); p ? vai(p.id) : aggiungi(null, c); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); $('#titolo').focus(); }
+    return;
+  }
+  const d = e.target.closest && e.target.closest('.riga');
+  if (!d || e.target.tagName === 'BUTTON') return;
+  const l = lav(), r = l.righe.find(x => x.id === d.dataset.id), v = e.target.classList.contains('valore');
+  if (!r) return;
+  const c = colonna(r), s = sue(c), k = s.indexOf(r);
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (!v && l.euro && !(r.valore || '').trim()) return vai(r.id, '.valore');
+    if (!scritta(r)) return finisci();
+    e.target.blur(); aggiungi(r.id, c);
+  } else if (e.key === 'ArrowUp') { e.preventDefault(); k > 0 ? vai(s[k - 1].id, v ? '.valore' : '.testo') : $('#titolo').focus(); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); if (s[k + 1]) vai(s[k + 1].id, v ? '.valore' : '.testo'); }
+  else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && l.due && !scritta(r)) { e.preventDefault(); const verso = e.key === 'ArrowRight' ? 1 : 0; if (verso !== c) sposta(r, verso); }
+  else if ((e.key === 'Backspace' || e.key === 'Delete') && !scritta(r)) { e.preventDefault(); togliRiga(r.id); }
+});
+
+let fermo;
+const mosso = () => { if (SCHERMO) return; document.body.classList.add('mossa'); clearTimeout(fermo); fermo = setTimeout(() => document.body.classList.remove('mossa'), 3000); veglia(); };
+addEventListener('pointermove', mosso); addEventListener('pointerdown', mosso);
+$('#scrivi').onclick = inizia;
+$('#fine').onclick = finisci;
+$('#apri-opzioni').onclick = () => apriOpzioni($('#opzioni').hidden);
+$('#nuova-riga').onclick = () => aggiungi(fuoco);
+$('#nuova-riga-2').onclick = () => aggiungi(fuoco, 1);
+$('#sposta').onclick = () => { const r = lav().righe.find(x => x.id === fuoco); r ? sposta(r, 1 - colonna(r)) : avvisa('Prima fai clic sulla riga da spostare.'); };
+$('#intero').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => avvisa('Per lo schermo intero premi F11.')); };
+$('#pulisci').onclick = () => { const p = copia(stato); lav().righe = []; salva(); aggiungi(); avvisa('Schermata svuotata.', p); };
+$('#elimina').onclick = () => { const p = copia(stato), n = lav().titolo; stato.lavagne.splice(corrente, 1); corrente = Math.max(0, corrente - 1); fuoco = null; salva(); disegna(); avvisa(`«${n}» eliminata.`, p); };
+$('#nuova-lavagna').onclick = () => { stato.lavagne.push({id: id(), titolo: 'Nuova schermata', tinta: 'azzurro', stile: 'mano', data: false, euro: false, attiva: true, secondi: 12, scadenza: 0, righe: []}); corrente = stato.lavagne.length - 1; salva(); disegna(); $('#titolo').focus(); getSelection().selectAllChildren($('#titolo')); };
+$('#messaggio button').onclick = () => { if (annulla) { stato = annulla; annulla = null; corrente = Math.min(corrente, stato.lavagne.length - 1); salva(); disegna(); } $('#messaggio').classList.remove('mostra'); };
+$('#o-attiva').onchange = e => { lav().attiva = e.target.checked; salva(); strumenti(); };
+$('#o-secondi').onchange = e => { lav().secondi = +e.target.value; salva(); };
+$('#o-scadenza').onchange = e => { lav().scadenza = +e.target.value; scadute(); salva(); disegna(); };
+$('#o-due').onchange = e => { const l = lav(); l.due = e.target.checked; l.colonne = [...nomi(l)]; fuoco = null; salva(); disegna(); };
+$('#o-data').onchange = e => { lav().data = e.target.checked; salva(); disegna(); };
+$('#o-euro').onchange = e => { lav().euro = e.target.checked; salva(); disegna(); };
+$('#salva-copia').onclick = () => {
+  const a = document.createElement('a'), d = new Date();
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(stato, null, 1)], {type: 'application/json'}));
+  a.download = `lavagna-copia-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('#apri-copia').onclick = () => $('#file').click();
+$('#file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const s = JSON.parse(await f.text()); if (!valido(s)) throw 0; const p = copia(stato); stato = s; corrente = 0; fuoco = null; salva(); disegna(); avvisa('Copia aperta.', p); }
+  catch (x) { avvisa('Questo file non è una copia delle schermate. Scegline uno che si chiama «lavagna-copia».'); }
+};
+addEventListener('storage', e => {
+  /* Se si apre una seconda finestra per scrivere, la prima si chiude senza pubblicare: il testo è già salvato */
+  if (e.key === FINESTRA && SCRIVI) { scrive = false; window.close(); return; }
+  if (scrive || e.key !== (SCHERMO ? PUBBLICA : CHIAVE)) return;
+  const s = carica(); if (!s) return;
+  stato = s;
+  if (SCHERMO) { scadute(); mostra(Math.min(parseInt(e.newValue) || 0, s.lavagne.length - 1), true); }
+  else mostra(Math.min(corrente, s.lavagne.length - 1));
+});
+/* Chiudere la finestra con la X vale come «Metti sul monitor» */
+if (SCRIVI) addEventListener('pagehide', finisci);
+
+/* Tiene acceso lo schermo, dove il browser lo permette */
+async function sveglia() { try { if (document.visibilityState === 'visible') await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { sveglia(); orologio(); });
+
+stato = carica() || partenza();
+scadute();
+orologio();
+/* I caratteri vanno caricati prima di misurare le righe, altrimenti le misure sono sbagliate */
+Promise.all(['500 20px Barlow', '700 20px Barlow'].map(f => document.fonts.load(f).catch(() => {}))).then(() => {
+  mostra(0); sveglia();
+  if (SCRIVI) {
+    try { localStorage.setItem(FINESTRA, id()); } catch (e) {}
+    $('#fine').textContent = 'Metti sul monitor'; $('#intero').hidden = true;
+    inizia();
+  }
+  /* Cambia la finestra, o i comandi prendono più spazio: si rimisura */
+  new ResizeObserver(() => adatta()).observe($('#lastra'));
+});
+})();
+</script>
+</body>
+</html>

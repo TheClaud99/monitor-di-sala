@@ -1,0 +1,6 @@
+* text=auto eol=lf
+# Windows li vuole con CRLF, anche quando si scarica lo ZIP da GitHub
+*.cmd -text
+*.ps1 -text
+*.woff2 binary
+*.png binary
