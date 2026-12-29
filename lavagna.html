@@ -26,10 +26,10 @@ button,select,input{font:inherit;color:inherit}
 
 /* ---------- la schermata ---------- */
 #lastra{position:relative;flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--a)}
-#testata{flex:none;height:max(54px,12vmin);display:flex;align-items:center;gap:1em;padding:0 var(--lato);background:var(--testa);color:#fff;font-size:max(24px,6vmin);line-height:1.2}
+#testata{flex:none;height:max(54px,12vmin);display:flex;align-items:center;gap:1em;padding:0 var(--lato);background:var(--testa);color:var(--titolo,#fff);font-size:max(24px,6vmin);line-height:1.2}
 h1{flex:1 1 0;min-width:0;margin:0;font-size:1em;font-weight:700;white-space:nowrap}
 #adesso{flex:none;display:flex;gap:.7em;font-size:.68em;font-variant-numeric:tabular-nums}
-#giorno{color:color-mix(in oklch,#fff 80%,var(--testa))}
+#giorno{color:color-mix(in oklch,var(--titolo,#fff) 80%,var(--testa))}
 #ora{font-weight:700}
 
 #campi{flex:1 1 0;min-height:0;overflow:hidden;display:grid;grid-auto-rows:minmax(max-content,1fr);line-height:1.18}
@@ -56,7 +56,7 @@ h1{flex:1 1 0;min-width:0;margin:0;font-size:1em;font-weight:700;white-space:now
 .sola .testo{grid-column:1/-1}
 .con-data .sola .testo{grid-column:2/-1}
 
-#vuota{position:absolute;inset:0;display:none;place-content:center;text-align:center;font-size:max(18px,3.4vmin);line-height:1.4;background:var(--testa);color:#fff;padding:8vmin}
+#vuota{position:absolute;inset:0;display:none;place-content:center;text-align:center;font-size:max(18px,3.4vmin);line-height:1.4;background:var(--testa);color:var(--titolo,#fff);padding:8vmin}
 .niente #vuota{display:grid}
 #avviso{position:absolute;left:var(--lato);right:var(--lato);bottom:2.4vmin;font-size:max(14px,2.1vmin);color:var(--tenue);display:none}
 .esempio:not(.scrive) #avviso{display:block}
@@ -116,6 +116,7 @@ body:not(.mossa):not(.scrive){cursor:none}
 .tinta[aria-pressed=true] .campione{box-shadow:0 0 0 2px oklch(.95 .007 230),0 0 0 5px var(--accento)}
 label.voce{display:inline-flex;align-items:center;gap:.45em;min-height:44px}
 label.voce input{width:22px;height:22px;accent-color:var(--accento);margin:0}
+label.voce input[type=color]{width:48px;height:36px;padding:3px;border:1px solid oklch(.62 .02 230);border-radius:4px;background:#fff;cursor:pointer}
 label.voce select{min-height:40px;border:1px solid oklch(.62 .02 230);border-radius:4px;background:#fff;padding:.15em .4em}
 #nota{line-height:1.4;max-width:130ch;margin-top:10px}
 #nota:empty{display:none}
@@ -154,7 +155,12 @@ label.voce select{min-height:40px;border:1px solid oklch(.62 .02 230);border-rad
   </div>
   <div id="opzioni" hidden>
     <div class="fila">
-      <div id="tinte" role="group" aria-label="Colore della schermata"></div>
+      <div id="tinte" role="group" aria-label="Colori della schermata"></div>
+      <label class="voce"><input type="color" id="c-testa"> Testata</label>
+      <label class="voce"><input type="color" id="c-a"> <span></span></label>
+      <label class="voce"><input type="color" id="c-b"> <span></span></label>
+    </div>
+    <div class="fila">
       <label class="voce"><input type="checkbox" id="o-due"> Due colonne</label>
       <label class="voce"><input type="checkbox" id="o-data"> Data su ogni riga</label>
       <label class="voce"><input type="checkbox" id="o-euro"> Importi in euro</label>
@@ -191,6 +197,9 @@ const PUBBLICA = 'lavagna.pubblica', FINESTRA = 'lavagna.finestra';
 if (SCHERMO) document.title = 'Monitor di sala (pubblico)';
 if (SCRIVI) document.title = 'Scrivi sul monitor';
 const TINTE = {azzurro: 'Mare', verde: 'Pineta', arancio: 'Cotto', rosa: 'Vino', giallo: 'Ocra', bianco: 'Chiaro'};
+/* Colori scelti a mano: l.tinta vale 'propri' e l.colori ha i tre valori. Scegliendo una tinta pronta
+   l.colori resta, così si può tornare indietro. */
+const PARTI = ['testa', 'a', 'b'], PROPRI = 'propri';
 const GIORNO = 864e5;
 const NOMI = ['Novo', 'Inspired'];
 const id = () => Math.random().toString(36).slice(2, 10);
@@ -241,7 +250,8 @@ const nomi = l => Array.isArray(l.colonne) && l.colonne.length === 2 ? l.colonne
 const colonna = r => lav().due && r.col === 1 ? 1 : 0;
 const sue = c => lav().righe.filter(r => colonna(r) === c);
 /* Chi ha testi salvati con la vecchia grafica non ha l.tinta: vale il colore del pennarello del titolo */
-const tinta = l => TINTE[l.tinta] ? l.tinta : l.stile === 'stampa' ? 'bianco' : TINTE[l.colore] ? l.colore : 'azzurro';
+const haPropri = l => !!l.colori && PARTI.every(k => /^#[0-9a-f]{6}$/i.test(l.colori[k]));
+const tinta = l => l.tinta === PROPRI && haPropri(l) ? PROPRI : TINTE[l.tinta] ? l.tinta : l.stile === 'stampa' ? 'bianco' : TINTE[l.colore] ? l.colore : 'azzurro';
 
 function scadute() {
   let tolte = false;
@@ -260,6 +270,41 @@ function euro(t) {
   const n = Number(p.replace(/\./g, '').replace(',', '.'));
   const d = p.includes(',') ? 2 : 0;
   return n.toLocaleString('it-IT', {minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always'}) + ' €';
+}
+
+/* ---------- colori ---------- */
+function luce(h) {
+  const [r, g, b] = [1, 3, 5].map(i => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+  return .2126 * r + .7152 * g + .0722 * b;
+}
+function contrasto(x, y) { const a = luce(x), b = luce(y); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); }
+/* Il testo non si sceglie: è quello, chiaro o scuro, che si legge meglio sul colore scelto */
+const testoSu = h => contrasto(h, '#ffffff') >= contrasto(h, '#0f181d') ? '#ffffff' : '#0f181d';
+/* Mette a un elemento i colori della schermata; campo dice su quale dei due sta il suo testo */
+function vesti(e, l, campo = 'a') {
+  const t = tinta(l), c = t === PROPRI ? l.colori : null;
+  e.dataset.tinta = t;
+  const valori = c ? [c.testa, c.a, c.b, testoSu(c.testa), testoSu(c[campo]), `color-mix(in oklch,${testoSu(c[campo])} 84%,${c[campo]})`] : [];
+  ['--testa', '--a', '--b', '--titolo', '--testo', '--tenue'].forEach((p, i) => c ? e.style.setProperty(p, valori[i]) : e.style.removeProperty(p));
+  return e;
+}
+/* I tre colori che si vedono adesso, in esadecimale come li vuole <input type=color> */
+function visibili(l) {
+  if (tinta(l) === PROPRI) return {...l.colori};
+  const e = vesti(document.body.appendChild(crea('i')), l), s = getComputedStyle(e);
+  const x = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d', {willReadFrequently: true});
+  const o = {};
+  for (const k of PARTI) {
+    x.fillStyle = s.getPropertyValue('--' + k); x.fillRect(0, 0, 1, 1);
+    o[k] = '#' + [...x.getImageData(0, 0, 1, 1).data].slice(0, 3).map(n => n.toString(16).padStart(2, '0')).join('');
+  }
+  e.remove();
+  return o;
+}
+function colora() {
+  const l = lav();
+  vesti($('#lastra'), l);
+  [...$('#campi').children].forEach((k, i) => vesti(k, l, i ? 'b' : 'a'));
 }
 
 /* ---------- disegno ---------- */
@@ -291,7 +336,6 @@ function riga(r) {
 }
 function disegna() {
   const l = lav(), t = $('#titolo'), campi = $('#campi');
-  $('#lastra').dataset.tinta = tinta(l);
   t.textContent = l.titolo;
   if (scrive) scrivibile(t, 'Titolo della schermata');
   else { t.removeAttribute('contenteditable'); t.removeAttribute('role'); }
@@ -307,6 +351,7 @@ function disegna() {
     k.append(...sue(c).filter(r => scrive || scritta(r)).map(riga));
     return k;
   }));
+  colora();
   campi.scrollTop = 0;
   document.body.classList.toggle('esempio', l.righe.some(r => r.esempio));
   document.body.classList.toggle('scrive', scrive);
@@ -355,6 +400,7 @@ function nota() {
   if (adatta.fuori) parti.push(`Righe fuori dallo schermo: ${adatta.fuori}. Togline qualcuna, da lontano non si leggono.`);
   else if (l.euro) parti.push('Vincite: tienile dentro il locale, non rivolte verso la strada, e senza inviti a giocare.');
   if (SCRIVI) parti.unshift('Sul monitor non cambia niente finché non premi «Metti sul monitor».');
+  if (l.due && l.euro && tinta(l) === PROPRI && contrasto(l.colori.a, l.colori.b) > 1.8) parti.push('Una colonna risalta più dell’altra: meglio due colori ugualmente chiari o scuri.');
   if (l.due) parti.push('Su una riga vuota, le frecce destra e sinistra cambiano colonna.');
   $('#nota').textContent = parti.join(' ');
 }
@@ -449,23 +495,33 @@ function tastiRiga() {
   $('#nuova-riga').textContent = l.due ? `Nuova riga in ${a}` : 'Nuova riga';
   $('#nuova-riga-2').textContent = `Nuova riga in ${b}`;
   $('#nuova-riga-2').hidden = $('#sposta').hidden = !l.due;
+  $('#c-a').nextElementSibling.textContent = l.due ? a : 'Sfondo';
+  $('#c-b').nextElementSibling.textContent = b;
+  $('#c-b').parentElement.hidden = !l.due;
 }
-function campione(t) { const c = crea('span', 'campione'); c.dataset.tinta = t; return c; }
-function strumenti() {
-  const l = lav();
-  tastiRiga();
-  $('#tinte').replaceChildren(...Object.entries(TINTE).map(([k, nome]) => {
+const campione = l => vesti(crea('span', 'campione'), l);
+function tinte() {
+  const l = lav(), pronte = Object.entries(TINTE);
+  if (haPropri(l)) pronte.push([PROPRI, 'Personalizzati']);
+  $('#tinte').replaceChildren(...pronte.map(([k, nome]) => {
     const b = crea('button', 'tinta');
     b.type = 'button'; b.title = nome; b.setAttribute('aria-label', nome);
     b.setAttribute('aria-pressed', String(k === tinta(l)));
-    b.append(campione(k));
-    b.onclick = () => { l.tinta = k; salva(); $('#lastra').dataset.tinta = k; strumenti(); $(`.tinta[title=${nome}]`).focus(); };
+    b.append(campione({tinta: k, colori: l.colori}));
+    b.onclick = () => { l.tinta = k; salva(); colora(); strumenti(); nota(); $(`.tinta[title=${nome}]`).focus(); };
     return b;
   }));
+}
+function strumenti() {
+  const l = lav();
+  tastiRiga();
+  tinte();
+  const v = visibili(l);
+  for (const k of PARTI) $('#c-' + k).value = v[k];
   $('#schede').replaceChildren(...stato.lavagne.map((x, i) => {
     const b = crea('button');
     b.type = 'button';
-    b.append(campione(tinta(x)), crea('span', '', x.titolo.trim() || 'Senza titolo'));
+    b.append(campione(x), crea('span', '', x.titolo.trim() || 'Senza titolo'));
     if (!x.attiva) b.append(crea('small', '', '(spenta)'));
     b.setAttribute('aria-current', String(i === corrente));
     b.onclick = () => { corrente = i; fuoco = null; disegna(); };
@@ -564,6 +620,13 @@ $('#pulisci').onclick = () => { const p = copia(stato); lav().righe = []; salva(
 $('#elimina').onclick = () => { const p = copia(stato), n = lav().titolo; stato.lavagne.splice(corrente, 1); corrente = Math.max(0, corrente - 1); fuoco = null; salva(); disegna(); avvisa(`«${n}» eliminata.`, p); };
 $('#nuova-lavagna').onclick = () => { stato.lavagne.push({id: id(), titolo: 'Nuova schermata', tinta: 'azzurro', stile: 'mano', data: false, euro: false, attiva: true, secondi: 12, scadenza: 0, righe: []}); corrente = stato.lavagne.length - 1; salva(); disegna(); $('#titolo').focus(); getSelection().selectAllChildren($('#titolo')); };
 $('#messaggio button').onclick = () => { if (annulla) { stato = annulla; annulla = null; corrente = Math.min(corrente, stato.lavagne.length - 1); salva(); disegna(); } $('#messaggio').classList.remove('mostra'); };
+/* Mentre si sceglie cambia solo il colore: ridisegnare i comandi chiuderebbe la finestrella */
+for (const k of PARTI) $('#c-' + k).oninput = e => {
+  const l = lav();
+  l.colori = {...visibili(l), [k]: e.target.value}; l.tinta = PROPRI;
+  salva(); colora(); tinte(); nota(); veglia();
+  vesti($('#schede [aria-current=true] .campione'), l);
+};
 $('#o-attiva').onchange = e => { lav().attiva = e.target.checked; salva(); strumenti(); };
 $('#o-secondi').onchange = e => { lav().secondi = +e.target.value; salva(); };
 $('#o-scadenza').onchange = e => { lav().scadenza = +e.target.value; scadute(); salva(); disegna(); };

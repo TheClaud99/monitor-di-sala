@@ -22,7 +22,9 @@ Una pagina HTML che mostra avvisi, orari e vincite su un monitor, e che si aggio
 | `scrivi.cmd` | Finestra per scrivere |
 | `avvia-lavagna.cmd` | Tutto in una finestra a schermo intero, per un PC dedicato con un monitor solo |
 
-Nella finestra per scrivere, Invio passa all'importo e poi a una riga nuova; su una riga vuota le frecce destra e sinistra cambiano colonna; Esc mette sul monitor e chiude. Colori, durata, rotazione e scadenza delle righe sono in «Opzioni».
+Nella finestra per scrivere, Invio passa all'importo e poi a una riga nuova; su una riga vuota le frecce destra e sinistra cambiano colonna; Esc mette sul monitor e chiude. Durata, rotazione e scadenza delle righe sono in «Opzioni».
+
+Sempre in «Opzioni» si cambiano i colori di ogni schermata: sei combinazioni pronte, oppure un colore a scelta per la testata e per ogni colonna. Il testo diventa chiaro o scuro da solo, in modo da restare leggibile.
 
 I testi restano sul PC, nel profilo di Edge in `%LOCALAPPDATA%\Lavagna`. «Salva una copia», nelle opzioni, crea un file da tenere da parte.
 
